@@ -10,6 +10,7 @@ $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Type Flow"
 $ExePath = Join-Path $InstallDir "Type Flow.exe"
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $ShortcutPath = Join-Path $StartMenuDir "Type Flow.lnk"
+$DesktopShortcutPath = Join-Path ([Environment]::GetFolderPath("DesktopDirectory")) "Type Flow.lnk"
 $RunKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $UninstallKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TypeFlow"
 $ConfigDir = Join-Path $env:LOCALAPPDATA "Type Flow"
@@ -30,6 +31,7 @@ if ($Uninstall) {
     Remove-ItemProperty -Path $RunKeyPath -Name "Type Flow" -ErrorAction SilentlyContinue
     if (Test-Path $UninstallKeyPath) { Remove-Item $UninstallKeyPath -Recurse -Force }
     if (Test-Path $ShortcutPath) { Remove-Item $ShortcutPath -Force }
+    if (Test-Path $DesktopShortcutPath) { Remove-Item $DesktopShortcutPath -Force }
     if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
     Write-Host "Type Flow uninstalled cleanly. (Your settings/history remain in $ConfigDir.)" -ForegroundColor Green
     exit 0
@@ -58,14 +60,16 @@ New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     -o $InstallDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "2/4 Creating Start Menu shortcut..." -ForegroundColor Cyan
+Write-Host "2/4 Creating Start Menu and Desktop shortcuts..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Path $StartMenuDir -Force | Out-Null
 $shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($ShortcutPath)
-$shortcut.TargetPath = $ExePath
-$shortcut.WorkingDirectory = $InstallDir
-$shortcut.Description = "Type Flow Voice Dictation"
-$shortcut.Save()
+foreach ($lnkPath in @($ShortcutPath, $DesktopShortcutPath)) {
+    $shortcut = $shell.CreateShortcut($lnkPath)
+    $shortcut.TargetPath = $ExePath
+    $shortcut.WorkingDirectory = $InstallDir
+    $shortcut.Description = "Type Flow Voice Dictation"
+    $shortcut.Save()
+}
 
 # 3/4 Ask user whether to turn on/start Type Flow automatically when PC starts
 $enableStartup = $true
@@ -125,7 +129,7 @@ Write-Host "4/4 Installed cleanly to $InstallDir" -ForegroundColor Green
 $estKb = [int][Math]::Max(1, ((Get-ChildItem $InstallDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1KB))
 New-Item -Path $UninstallKeyPath -Force | Out-Null
 Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayName" -Value "Type Flow"
-Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayVersion" -Value "1.0.2"
+Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayVersion" -Value "1.0.3"
 Set-ItemProperty -Path $UninstallKeyPath -Name "Publisher" -Value "himanshu003388"
 Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayIcon" -Value "`"$ExePath`",0"
 Set-ItemProperty -Path $UninstallKeyPath -Name "InstallLocation" -Value $InstallDir

@@ -36,6 +36,9 @@ internal static class AppUninstaller
         string startMenuShortcut = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Programs),
             "Type Flow.lnk");
+        string desktopShortcut = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            "Type Flow.lnk");
         string userDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Type Flow");
@@ -43,16 +46,8 @@ internal static class AppUninstaller
         StopOtherInstances(installDir);
         RemoveRegistryCleanup();
 
-        try
-        {
-            if (File.Exists(startMenuShortcut))
-            {
-                File.Delete(startMenuShortcut);
-            }
-        }
-        catch
-        {
-        }
+        DeleteFileIfExists(startMenuShortcut);
+        DeleteFileIfExists(desktopShortcut);
 
         if (purgeData)
         {
@@ -123,6 +118,20 @@ internal static class AppUninstaller
         try
         {
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void DeleteFileIfExists(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
         }
         catch
         {
