@@ -1,4 +1,4 @@
-# Type Flow
+# Type Flow (A Light weight software for voice typing)
 
 Type Flow is a native Windows dictation app for English and Romanized Hinglish. Hold **Ctrl + Win**, speak, and release to insert the transcript into the window where you started. Releasing any key in the shortcut ends recording, including after a quick tap. **Ctrl + Shift + Space** is the separate hands-free toggle. To change either binding, open **Keys & mic**, click its shortcut button, press your combination, release it, and select **Save changes**.
 
