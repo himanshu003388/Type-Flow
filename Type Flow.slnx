@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TypeFlow.App/TypeFlow.App.csproj" />
+    <Project Path="src/TypeFlow.Core/TypeFlow.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TypeFlow.Core.Tests/TypeFlow.Core.Tests.csproj" />
+  </Folder>
+</Solution>

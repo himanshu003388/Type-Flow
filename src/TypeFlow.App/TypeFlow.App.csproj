@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>Type Flow</AssemblyName>
+    <RootNamespace>TypeFlow.App</RootNamespace>
+    <PackageId>TypeFlow.App</PackageId>
+    <Product>Type Flow</Product>
+    <Description>Lightweight native Windows voice dictation and AI cleanup tool</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TypeFlow.Core\TypeFlow.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Whisper.net includes all three Windows architectures even in RID-specific publishes. -->
+  <Target Name="SelectWindowsWhisperRuntime" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[/\\]win-(arm64|x86)[/\\]'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

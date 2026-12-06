@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+dist/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+
+# Test results
+TestResults/
+*.trx
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# Local runtime data (should never be committed)
+*.log

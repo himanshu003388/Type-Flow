@@ -1,0 +1,19 @@
+Dakshina Hindi romanization lexicon
+
+HindiRomanizations.tsv is adapted from the Hindi training lexicon in the
+Dakshina Dataset v1.0 by Google Research, derived from Hindi Wikipedia.
+https://github.com/google-research-datasets/dakshina
+
+Brian Roark, Lawrence Wolf-Sonkin, Christo Kirov, Sabrina J. Mielke,
+Cibu Johny, Işin Demirşahin, and Keith Hall. Processing South Asian Languages
+Written in the Latin Script: the Dakshina Dataset. LREC, 2020.
+https://aclanthology.org/2020.lrec-1.294/
+
+The source and this adapted data table are licensed under Creative Commons
+Attribution-ShareAlike 4.0 International. The data is supplied as is.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Type Flow normalizes the Devanagari keys to Unicode NFC and retains
+multi-character words with a lowercase ASCII spelling attested at least
+twice and receiving a strict majority of the retained annotations. The
+table contains a single spelling per word and omits annotation counts.
