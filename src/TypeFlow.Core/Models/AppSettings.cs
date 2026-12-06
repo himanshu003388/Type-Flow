@@ -175,6 +175,23 @@ public sealed class AppSettings
         _ => ("https://api.groq.com/openai/v1/chat/completions", "llama-3.1-8b-instant")
     };
 
+    public static (string Label, string Url)? GetCloudApiKeyPage(CloudProviderPreset preset) => preset switch
+    {
+        CloudProviderPreset.Groq => ("Groq Console", "https://console.groq.com/keys"),
+        CloudProviderPreset.OpenAI => ("OpenAI API Keys", "https://platform.openai.com/api-keys"),
+        _ => null
+    };
+
+    public static (string Label, string Url)? GetCleanupApiKeyPage(CleanupProviderPreset preset, CloudProviderPreset sttPreset) => preset switch
+    {
+        CleanupProviderPreset.SameAsCloudStt => GetCloudApiKeyPage(sttPreset),
+        CleanupProviderPreset.Groq => ("Groq Console", "https://console.groq.com/keys"),
+        CleanupProviderPreset.OpenAI => ("OpenAI API Keys", "https://platform.openai.com/api-keys"),
+        CleanupProviderPreset.GoogleGemini => ("Google AI Studio", "https://aistudio.google.com/apikey"),
+        CleanupProviderPreset.Ollama => ("Ollama Download", "https://ollama.com/download"),
+        _ => null
+    };
+
     public static bool DetectLowEndHardware()
     {
         try

@@ -728,6 +728,75 @@ internal abstract class StudioAction : Control
     }
 }
 
+internal sealed class StudioLink : StudioAction
+{
+    private bool _hovered;
+
+    public string Url { get; }
+
+    public StudioLink(string text, string url)
+    {
+        Text = text;
+        Url = url;
+        AccessibleRole = AccessibleRole.Link;
+        AccessibleName = $"{text} ({url})";
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+        Cursor = Cursors.Hand;
+        BackColor = StudioTheme.CardBg;
+        Font = StudioTheme.Ui(8.5f, FontStyle.Bold);
+        Margin = new Padding(0, 0, 8, 4);
+        Size = GetPreferredSize(Size.Empty);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+    protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        int D(int n) => LogicalToDeviceUnits(n);
+        var flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var measured = TextRenderer.MeasureText(Text ?? string.Empty, Font, new Size(int.MaxValue, int.MaxValue), flags);
+        return new Size(measured.Width + D(40), D(28));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        int D(int n) => LogicalToDeviceUnits(n);
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? StudioTheme.CardBg);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+        Color fill = _hovered ? StudioTheme.CardSelectedBg : StudioTheme.AccentSoft;
+        Color border = _hovered ? StudioTheme.Accent : Color.FromArgb(StudioTheme.IsDark ? 88 : 72, StudioTheme.Accent);
+        Color fg = _hovered ? StudioTheme.Ink : StudioTheme.Accent;
+        StudioTheme.DrawRoundedCard(g, ClientRectangle, D(7), fill, border, 1f);
+
+        int padL = D(11);
+        int iconSize = D(10);
+        int textW = Math.Max(16, Width - padL - iconSize - D(14));
+        var textFont = _hovered ? StudioTheme.Ui(8.5f, FontStyle.Bold | FontStyle.Underline) : Font;
+        TextRenderer.DrawText(
+            g,
+            Text,
+            textFont,
+            new Rectangle(padL, 0, textW, Height),
+            fg,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+
+        // Crisp diagonal external-link arrow
+        float ax = Width - D(10) - iconSize * 0.5f;
+        float ay = Height / 2f;
+        float r = iconSize * 0.36f;
+        using var pen = new Pen(fg, Math.Max(1.3f, D(1) * 1.4f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLine(pen, ax - r, ay + r, ax + r, ay - r);
+        g.DrawLine(pen, ax, ay - r, ax + r, ay - r);
+        g.DrawLine(pen, ax + r, ay - r, ax + r, ay);
+        DrawKeyboardFocus(g);
+    }
+}
+
 internal sealed class StudioButton : StudioAction
 {
     private bool _hovered;

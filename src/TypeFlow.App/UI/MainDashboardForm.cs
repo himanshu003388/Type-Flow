@@ -703,6 +703,49 @@ internal sealed class MainDashboardForm : Form
         SaveAndApplySettings(quiet: true);
     }
 
+    private StudioFlowPanel CreateProviderLinksBar(string caption, (string Label, string Url, Action? OnOpened)[] links)
+    {
+        var row = new StudioFlowPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            BackColor = StudioTheme.CardBg,
+            Margin = Padding.Empty
+        };
+
+        var lbl = StudioTheme.CreateLabel(caption, true, 8.5f);
+        lbl.Margin = new Padding(0, 5, 10, 4);
+        row.Controls.Add(lbl);
+
+        foreach (var (label, url, onOpened) in links)
+        {
+            var link = new StudioLink(label, url);
+            link.Click += (_, _) =>
+            {
+                OpenProviderUrl(url);
+                onOpened?.Invoke();
+            };
+            row.Controls.Add(link);
+        }
+
+        return row;
+    }
+
+    private void OpenProviderUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"Could not open {url}\n\n{ex.Message}", "Open Link", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
     private Panel BuildVoiceSetupPage()
     {
         var (page, stack) = CreateScrollablePage();
@@ -820,9 +863,20 @@ internal sealed class MainDashboardForm : Form
         testCloudRow.Controls.Add(btnTestCloud, 0, 0);
         testCloudRow.Controls.Add(_lblCloudTestResult, 1, 0);
 
+        var groqLink = AppSettings.GetCloudApiKeyPage(CloudProviderPreset.Groq)!.Value;
+        var openAiLink = AppSettings.GetCloudApiKeyPage(CloudProviderPreset.OpenAI)!.Value;
+        var cloudLinksRow = CreateProviderLinksBar(
+            "Get API key:",
+            [
+                (groqLink.Label, groqLink.Url, () => _lblCloudTestResult.Text = "Opened Groq Console — create a key and paste it above."),
+                (openAiLink.Label, openAiLink.Url, () => _lblCloudTestResult.Text = "Opened OpenAI API Keys — create a key and paste it above.")
+            ]);
+        cloudLinksRow.Margin = new Padding(0, 10, 0, 0);
+
         AppendAutoRow(cg, (lblSvc, 1), (lblKey, 2));
         AppendAutoRow(cg, (_cmbCloudPreset, 1), (_txtCloudKey, 1), (_btnToggleCloudKey, 1));
         AppendAutoRow(cg, (testCloudRow, 3));
+        AppendAutoRow(cg, (cloudLinksRow, 3));
         cloudCard.Controls.Add(cg);
         AddRow(stack, cloudCard);
 
@@ -1054,8 +1108,23 @@ internal sealed class MainDashboardForm : Form
             _btnToggleCleanupKey.Text = _txtCleanupKey.UseSystemPasswordChar ? "Show" : "Hide";
         };
 
+        var groqAi = AppSettings.GetCleanupApiKeyPage(CleanupProviderPreset.Groq, CloudProviderPreset.Groq)!.Value;
+        var openAi = AppSettings.GetCleanupApiKeyPage(CleanupProviderPreset.OpenAI, CloudProviderPreset.Groq)!.Value;
+        var gemini = AppSettings.GetCleanupApiKeyPage(CleanupProviderPreset.GoogleGemini, CloudProviderPreset.Groq)!.Value;
+        var ollama = AppSettings.GetCleanupApiKeyPage(CleanupProviderPreset.Ollama, CloudProviderPreset.Groq)!.Value;
+        var cleanupLinksRow = CreateProviderLinksBar(
+            "Get API key:",
+            [
+                ("Groq (Free)", groqAi.Url, null),
+                ("OpenAI", openAi.Url, null),
+                ("Google Gemini (Free)", gemini.Url, null),
+                ("Ollama (Local)", ollama.Url, null)
+            ]);
+        cleanupLinksRow.Margin = new Padding(0, 10, 0, 0);
+
         AppendAutoRow(cg, (lAi, 1), (lAiKey, 2));
         AppendAutoRow(cg, (_cmbCleanupPreset, 1), (_txtCleanupKey, 1), (_btnToggleCleanupKey, 1));
+        AppendAutoRow(cg, (cleanupLinksRow, 3));
         llmCard.Controls.Add(cg);
         AddRow(stack, llmCard);
 
