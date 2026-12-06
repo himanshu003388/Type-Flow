@@ -11,6 +11,7 @@ $ExePath = Join-Path $InstallDir "Type Flow.exe"
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $ShortcutPath = Join-Path $StartMenuDir "Type Flow.lnk"
 $RunKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$UninstallKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TypeFlow"
 $ConfigDir = Join-Path $env:LOCALAPPDATA "Type Flow"
 $ConfigPath = Join-Path $ConfigDir "config.json"
 
@@ -27,6 +28,7 @@ function Stop-RunningTypeFlow {
 if ($Uninstall) {
     Stop-RunningTypeFlow
     Remove-ItemProperty -Path $RunKeyPath -Name "Type Flow" -ErrorAction SilentlyContinue
+    if (Test-Path $UninstallKeyPath) { Remove-Item $UninstallKeyPath -Recurse -Force }
     if (Test-Path $ShortcutPath) { Remove-Item $ShortcutPath -Force }
     if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
     Write-Host "Type Flow uninstalled cleanly. (Your settings/history remain in $ConfigDir.)" -ForegroundColor Green
@@ -118,6 +120,21 @@ try {
 }
 
 Write-Host "4/4 Installed cleanly to $InstallDir" -ForegroundColor Green
+
+# Register with Windows Settings -> Apps -> Installed apps
+$estKb = [int][Math]::Max(1, ((Get-ChildItem $InstallDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1KB))
+New-Item -Path $UninstallKeyPath -Force | Out-Null
+Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayName" -Value "Type Flow"
+Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayVersion" -Value "1.0.2"
+Set-ItemProperty -Path $UninstallKeyPath -Name "Publisher" -Value "himanshu003388"
+Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayIcon" -Value "`"$ExePath`",0"
+Set-ItemProperty -Path $UninstallKeyPath -Name "InstallLocation" -Value $InstallDir
+Set-ItemProperty -Path $UninstallKeyPath -Name "UninstallString" -Value "`"$ExePath`" --uninstall"
+Set-ItemProperty -Path $UninstallKeyPath -Name "QuietUninstallString" -Value "`"$ExePath`" --uninstall --quiet"
+Set-ItemProperty -Path $UninstallKeyPath -Name "URLInfoAbout" -Value "https://github.com/himanshu003388/Type-Flow"
+Set-ItemProperty -Path $UninstallKeyPath -Name "NoModify" -Value 1 -Type DWord
+Set-ItemProperty -Path $UninstallKeyPath -Name "NoRepair" -Value 1 -Type DWord
+Set-ItemProperty -Path $UninstallKeyPath -Name "EstimatedSize" -Value $estKb -Type DWord
 
 if (-not $AutoStart -and -not $NoAutoStart) {
     $launchNow = Read-Host "Launch Type Flow now? (Y/n) [Default: Y]"

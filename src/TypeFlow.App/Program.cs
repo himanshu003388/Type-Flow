@@ -10,6 +10,13 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase)))
+        {
+            ApplicationConfiguration.Initialize();
+            AppUninstaller.Run(args);
+            return;
+        }
+
         using var singleInstance = new Mutex(initiallyOwned: true, @"Local\Type Flow.SingleInstance.v1", out bool createdNew);
         if (!createdNew)
         {
