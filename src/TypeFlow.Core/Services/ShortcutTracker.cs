@@ -29,6 +29,39 @@ public sealed class ShortcutTracker
     {
         bool release = _holding;
         _holding = _toggleDown = false;
+        _down.Clear();
+        _suppressed.Clear();
+        _menuKeys.Clear();
+        return release;
+    }
+
+    /// <summary>
+    /// Removes keys whose physical release event was missed (e.g., UAC/elevated window or lock screen),
+    /// returning true if an active hold session had to be released cleanly.
+    /// </summary>
+    public bool PruneStaleKeys(Func<int, bool> isPhysicallyDown)
+    {
+        if (_down.Count == 0) return false;
+        List<int>? stale = null;
+        foreach (int key in _down)
+        {
+            if (!isPhysicallyDown(key))
+            {
+                (stale ??= []).Add(key);
+            }
+        }
+
+        if (stale is null) return false;
+        foreach (int key in stale)
+        {
+            _down.Remove(key);
+            _suppressed.Remove(key);
+            _menuKeys.Remove(key);
+        }
+
+        bool release = _holding && !_hold.IsHeld(_down);
+        if (release) _holding = false;
+        if (_toggleDown && !_toggle.IsHeld(_down)) _toggleDown = false;
         return release;
     }
 
@@ -62,13 +95,20 @@ public sealed class ShortcutTracker
 
         bool suppress = capturing || action != ShortcutAction.None;
         if (suppress) _suppressed.Add(key);
+        bool maskNow = false;
         if (action != ShortcutAction.None)
         {
-            // A Win/Alt prefix may already have reached the foreground window.
+            // A Win/Alt prefix may already have reached the foreground window; mask it right away
+            // and again when released so Start Menu / app menu bars never steal focus.
             foreach (int prefix in _down)
+            {
                 if ((prefix is 0x5B or 0x5C or 0xA4 or 0xA5) && !_suppressed.Contains(prefix))
+                {
                     _menuKeys.Add(prefix);
+                    maskNow = true;
+                }
+            }
         }
-        return new(action, suppress, false, true);
+        return new(action, suppress, maskNow, true);
     }
 }

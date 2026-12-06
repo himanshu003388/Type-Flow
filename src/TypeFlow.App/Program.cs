@@ -7,6 +7,9 @@ namespace TypeFlow.App;
 
 internal static class Program
 {
+    internal const string SingleInstanceMutexName = @"Local\Type Flow.SingleInstance.v1";
+    internal const string ShowDashboardEventName = @"Local\Type Flow.ShowDashboard.v1";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -17,26 +20,54 @@ internal static class Program
             return;
         }
 
-        using var singleInstance = new Mutex(initiallyOwned: true, @"Local\Type Flow.SingleInstance.v1", out bool createdNew);
+        bool startMinimized = args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+        bool skipStartupPrompt = args.Any(a => string.Equals(a, "--no-startup-prompt", StringComparison.OrdinalIgnoreCase));
+
+        using var singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {
-            MessageBox.Show(
-                "Type Flow is already running in your system tray.",
-                "Type Flow",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            if (!startMinimized && !SignalExistingInstance())
+            {
+                MessageBox.Show(
+                    "Type Flow is already running in your system tray.",
+                    "Type Flow",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
             return;
         }
 
-        bool startMinimized = args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
-        bool skipStartupPrompt = args.Any(a => string.Equals(a, "--no-startup-prompt", StringComparison.OrdinalIgnoreCase));
         ApplicationConfiguration.Initialize();
         Application.Run(new TypeFlowTrayContext(startMinimized, skipStartupPrompt));
+    }
+
+    private static bool SignalExistingInstance()
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            if (EventWaitHandle.TryOpenExisting(ShowDashboardEventName, out var wakeSignal))
+            {
+                using (wakeSignal)
+                {
+                    wakeSignal.Set();
+                }
+                return true;
+            }
+
+            if (attempt < 4)
+            {
+                Thread.Sleep(60);
+            }
+        }
+
+        return false;
     }
 }
 
 internal sealed class TypeFlowTrayContext : ApplicationContext
 {
+    private readonly EventWaitHandle _showDashboardEvent;
+    private readonly RegisteredWaitHandle _showDashboardWait;
     private readonly AppPaths _paths = new();
     private readonly SettingsStore _settingsStore;
     private readonly HistoryStore _historyStore;
@@ -163,15 +194,21 @@ internal sealed class TypeFlowTrayContext : ApplicationContext
             }
         };
 
-        // Open dashboard automatically on first run when neither Cloud key nor Local model is configured yet
-        bool needsFirstRunSetup =
-            (_settings.EngineMode == SpeechEngineMode.Cloud &&
-             _settings.CloudSttPreset != CloudProviderPreset.Custom &&
-             string.IsNullOrWhiteSpace(_settings.CloudSttApiKey)) ||
-            (_settings.EngineMode == SpeechEngineMode.Local &&
-             _modelManager.ResolveActiveModelId(_settings, out _) is null);
+        _showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowDashboardEventName);
+        _showDashboardWait = ThreadPool.RegisterWaitForSingleObject(
+            _showDashboardEvent,
+            (_, _) =>
+            {
+                if (!_pillForm.IsDisposed && _pillForm.IsHandleCreated)
+                {
+                    try { _pillForm.BeginInvoke(ShowDashboard); } catch { }
+                }
+            },
+            null,
+            Timeout.Infinite,
+            executeOnlyOnce: false);
 
-        if (needsFirstRunSetup && !startMinimized)
+        if (!startMinimized)
         {
             ShowDashboard();
         }
@@ -312,11 +349,20 @@ internal sealed class TypeFlowTrayContext : ApplicationContext
     {
         if (_dashboardForm is { IsDisposed: false })
         {
+            if (!_dashboardForm.Visible)
+            {
+                _dashboardForm.Show();
+            }
+
             if (_dashboardForm.WindowState == FormWindowState.Minimized)
             {
                 _dashboardForm.WindowState = FormWindowState.Normal;
             }
 
+            _dashboardForm.BringToFront();
+            bool prevTop = _dashboardForm.TopMost;
+            _dashboardForm.TopMost = true;
+            _dashboardForm.TopMost = prevTop;
             _dashboardForm.Activate();
             return;
         }
@@ -340,6 +386,7 @@ internal sealed class TypeFlowTrayContext : ApplicationContext
         };
 
         _dashboardForm.Show();
+        _dashboardForm.BringToFront();
         _dashboardForm.Activate();
     }
 
@@ -385,6 +432,8 @@ internal sealed class TypeFlowTrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _showDashboardWait.Unregister(null);
+        _showDashboardEvent.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _hotkeyManager.Dispose();

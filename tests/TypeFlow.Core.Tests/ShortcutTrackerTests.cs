@@ -95,4 +95,22 @@ public sealed class ShortcutTrackerTests
         }
         finally { path.Delete(true); }
     }
+
+    [Fact]
+    public void PruneStaleKeys_ReleasesStuckHoldWhenPhysicalReleaseWasMissed()
+    {
+        var tracker = new ShortcutTracker();
+        tracker.Configure(new([0x11, KeyboardShortcut.EitherWin]), new([]));
+
+        Assert.Equal(ShortcutAction.None, tracker.Process(0xA2, true).Action);
+        var start = tracker.Process(0x5B, true);
+        Assert.Equal(ShortcutAction.StartHold, start.Action);
+
+        // Simulate missed key-up while physical keys are already up
+        Assert.True(tracker.PruneStaleKeys(_ => false));
+
+        // Subsequent hold chord re-arms cleanly
+        Assert.Equal(ShortcutAction.None, tracker.Process(0xA2, true).Action);
+        Assert.Equal(ShortcutAction.StartHold, tracker.Process(0x5B, true).Action);
+    }
 }

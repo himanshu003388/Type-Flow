@@ -54,7 +54,11 @@ public sealed class ClipboardTextInjector : ITextInjector
             if (copied) break;
             if (preserveBinaryClipboard)
                 return await SendUnicodeTextAsync(text, window, cancellationToken).ConfigureAwait(false);
-            if (attempt == 4) return false;
+            if (attempt == 4)
+            {
+                // If another app locked the clipboard, still inject via batched Unicode typing instead of failing.
+                return await SendUnicodeTextAsync(text, window, cancellationToken).ConfigureAwait(false);
+            }
             await Task.Delay(35, cancellationToken).ConfigureAwait(false);
         }
 
@@ -183,27 +187,83 @@ public sealed class ClipboardTextInjector : ITextInjector
 
     private static async Task<bool> WaitForModifierReleaseAsync(CancellationToken ct)
     {
-        // Wait up to ~1.5s for the user to let go of the hotkey modifiers. Pasting while
-        // Win is still down turns Ctrl+V into Win+V (clipboard history) on Windows.
-        var deadline = DateTime.UtcNow.AddMilliseconds(1500);
+        // Wait briefly for the user to let go of the hotkey modifiers cleanly.
+        var deadline = DateTime.UtcNow.AddMilliseconds(450);
         while (DateTime.UtcNow < deadline)
         {
-            bool anyHeld =
-                Win32Native.IsKeyDownAsync(Win32Native.VK_LWIN) ||
-                Win32Native.IsKeyDownAsync(Win32Native.VK_RWIN) ||
-                Win32Native.IsKeyDownAsync(Win32Native.VK_MENU) ||
-                Win32Native.IsKeyDownAsync(Win32Native.VK_CONTROL) ||
-                Win32Native.IsKeyDownAsync(Win32Native.VK_SHIFT);
-
-            if (!anyHeld)
+            if (!AnyModifierDown())
             {
                 return true;
             }
 
-            await Task.Delay(12, ct).ConfigureAwait(false);
+            await Task.Delay(15, ct).ConfigureAwait(false);
         }
 
-        return false;
+        // If any modifier remained stuck down (e.g., missed LL hook keyup or Start Menu prefix),
+        // actively release its logical keyboard state so typing and Ctrl+V work cleanly.
+        ReleaseStuckModifiers();
+        await Task.Delay(20, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private static bool AnyModifierDown() =>
+        Win32Native.IsKeyDownAsync(Win32Native.VK_LWIN) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_RWIN) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_LMENU) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_RMENU) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_MENU) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_LCONTROL) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_RCONTROL) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_CONTROL) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_LSHIFT) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_RSHIFT) ||
+        Win32Native.IsKeyDownAsync(Win32Native.VK_SHIFT);
+
+    private static void ReleaseStuckModifiers()
+    {
+        Span<ushort> modifiers =
+        [
+            Win32Native.VK_LWIN,
+            Win32Native.VK_RWIN,
+            Win32Native.VK_LMENU,
+            Win32Native.VK_RMENU,
+            Win32Native.VK_LCONTROL,
+            Win32Native.VK_RCONTROL,
+            Win32Native.VK_LSHIFT,
+            Win32Native.VK_RSHIFT
+        ];
+
+        bool anyCtrl = Win32Native.IsKeyDownAsync(Win32Native.VK_CONTROL);
+        bool anyAlt = Win32Native.IsKeyDownAsync(Win32Native.VK_MENU);
+        bool anyShift = Win32Native.IsKeyDownAsync(Win32Native.VK_SHIFT);
+
+        var release = new List<Win32Native.INPUT>(10);
+        bool maskMenu = false;
+        foreach (ushort vk in modifiers)
+        {
+            bool down = Win32Native.IsKeyDownAsync(vk) ||
+                        (anyCtrl && vk == Win32Native.VK_LCONTROL) ||
+                        (anyAlt && vk == Win32Native.VK_LMENU) ||
+                        (anyShift && vk == Win32Native.VK_LSHIFT);
+            if (!down) continue;
+            if (vk is Win32Native.VK_LWIN or Win32Native.VK_RWIN or Win32Native.VK_LMENU or Win32Native.VK_RMENU)
+            {
+                maskMenu = true;
+            }
+            release.Add(MakeVkInput(vk, keyUp: true));
+        }
+
+        if (release.Count == 0) return;
+
+        if (maskMenu)
+        {
+            // Insert mask tap before releasing Win/Alt so Windows Start Menu or app menu doesn't open.
+            release.Insert(0, MakeVkInput(Win32Native.VK_MENU_MASK, keyUp: true));
+            release.Insert(0, MakeVkInput(Win32Native.VK_MENU_MASK, keyUp: false));
+        }
+
+        var arr = release.ToArray();
+        _ = Win32Native.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32Native.INPUT>());
     }
 
     private static bool SendCtrlV()
@@ -260,6 +320,13 @@ public sealed class ClipboardTextInjector : ITextInjector
 
     private static Win32Native.INPUT MakeVkInput(ushort vk, bool keyUp)
     {
+        uint flags = keyUp ? Win32Native.KEYEVENTF_KEYUP : 0;
+        if (vk is Win32Native.VK_LWIN or Win32Native.VK_RWIN or Win32Native.VK_RMENU or Win32Native.VK_RCONTROL)
+        {
+            flags |= Win32Native.KEYEVENTF_EXTENDEDKEY;
+        }
+
+        ushort scan = vk == 0 || vk == Win32Native.VK_MENU_MASK ? (ushort)0 : (ushort)Win32Native.MapVirtualKey(vk, 0);
         return new Win32Native.INPUT
         {
             type = Win32Native.INPUT_KEYBOARD,
@@ -268,8 +335,8 @@ public sealed class ClipboardTextInjector : ITextInjector
                 ki = new Win32Native.KEYBDINPUT
                 {
                     wVk = vk,
-                    wScan = 0,
-                    dwFlags = keyUp ? Win32Native.KEYEVENTF_KEYUP : 0
+                    wScan = scan,
+                    dwFlags = flags
                 }
             }
         };
