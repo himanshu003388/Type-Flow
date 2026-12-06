@@ -25,6 +25,8 @@ public sealed class ShortcutTracker
         return ResetActivation();
     }
 
+    public bool IsKeyDown(int key) => _down.Contains(key);
+
     public bool ResetActivation()
     {
         bool release = _holding;
@@ -36,33 +38,26 @@ public sealed class ShortcutTracker
     }
 
     /// <summary>
-    /// Removes keys whose physical release event was missed (e.g., UAC/elevated window or lock screen),
-    /// returning true if an active hold session had to be released cleanly.
+    /// Detects when any non-suppressed held key's physical release was missed (e.g., UAC/lock screen)
+    /// and clears tracked state so stuck keys cannot linger, returning true if an active hold ended.
+    /// Suppressed keys are never tested directly because Windows leaves GetAsyncKeyState false for them.
     /// </summary>
     public bool PruneStaleKeys(Func<int, bool> isPhysicallyDown)
     {
         if (_down.Count == 0) return false;
-        List<int>? stale = null;
+        bool anyStale = false;
         foreach (int key in _down)
         {
+            if (_suppressed.Contains(key)) continue;
             if (!isPhysicallyDown(key))
             {
-                (stale ??= []).Add(key);
+                anyStale = true;
+                break;
             }
         }
 
-        if (stale is null) return false;
-        foreach (int key in stale)
-        {
-            _down.Remove(key);
-            _suppressed.Remove(key);
-            _menuKeys.Remove(key);
-        }
-
-        bool release = _holding && !_hold.IsHeld(_down);
-        if (release) _holding = false;
-        if (_toggleDown && !_toggle.IsHeld(_down)) _toggleDown = false;
-        return release;
+        if (!anyStale) return false;
+        return ResetActivation();
     }
 
     public ShortcutKeyResult Process(int key, bool down, bool paused = false, bool capturing = false)

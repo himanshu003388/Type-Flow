@@ -113,4 +113,36 @@ public sealed class ShortcutTrackerTests
         Assert.Equal(ShortcutAction.None, tracker.Process(0xA2, true).Action);
         Assert.Equal(ShortcutAction.StartHold, tracker.Process(0x5B, true).Action);
     }
+
+    [Fact]
+    public void HoldingCtrlWinWithKeyRepeatsDoesNotBlinkOrReleaseWhileSuppressed()
+    {
+        var tracker = new ShortcutTracker();
+        tracker.Configure(new([0x11, KeyboardShortcut.EitherWin]), new([]));
+
+        // Ctrl pressed (unsuppressed), then Win pressed (suppressed -> GetAsyncKeyState is false for 0x5B).
+        Assert.Equal(ShortcutAction.None, tracker.Process(0xA2, true).Action);
+        var start = tracker.Process(0x5B, true);
+        Assert.Equal(ShortcutAction.StartHold, start.Action);
+        Assert.True(start.Suppress);
+
+        bool IsPhysicallyDown(int vk) => vk == 0xA2; // Suppressed 0x5B reports false in GetAsyncKeyState.
+
+        // Repeated hardware WM_KEYDOWN ticks for both Ctrl and Win must never prune 0x5B or re-fire StartHold.
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.False(tracker.PruneStaleKeys(IsPhysicallyDown));
+            var rCtrl = tracker.Process(0xA2, true);
+            Assert.Equal(ShortcutAction.None, rCtrl.Action);
+            var rWin = tracker.Process(0x5B, true);
+            Assert.Equal(ShortcutAction.None, rWin.Action);
+            Assert.True(rWin.Suppress);
+        }
+
+        // Only releasing a key ends the hold once.
+        var release = tracker.Process(0x5B, false);
+        Assert.Equal(ShortcutAction.ReleaseHold, release.Action);
+        Assert.True(release.Suppress);
+        Assert.Equal(ShortcutAction.None, tracker.Process(0xA2, false).Action);
+    }
 }

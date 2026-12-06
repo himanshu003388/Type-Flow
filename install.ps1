@@ -129,7 +129,7 @@ Write-Host "4/4 Installed cleanly to $InstallDir" -ForegroundColor Green
 $estKb = [int][Math]::Max(1, ((Get-ChildItem $InstallDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1KB))
 New-Item -Path $UninstallKeyPath -Force | Out-Null
 Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayName" -Value "Type Flow"
-Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayVersion" -Value "1.0.4"
+Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayVersion" -Value "1.0.5"
 Set-ItemProperty -Path $UninstallKeyPath -Name "Publisher" -Value "himanshu003388"
 Set-ItemProperty -Path $UninstallKeyPath -Name "DisplayIcon" -Value "`"$ExePath`",0"
 Set-ItemProperty -Path $UninstallKeyPath -Name "InstallLocation" -Value $InstallDir

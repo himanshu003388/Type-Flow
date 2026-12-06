@@ -163,9 +163,9 @@ public sealed class GlobalHotkeyManager : IDisposable
 
                 lock (_trackerLock)
                 {
-                    if (down)
+                    if (down && !_tracker.IsKeyDown(key))
                     {
-                        prunedRelease = _tracker.PruneStaleKeys(vk => vk != key && Win32Native.IsKeyDownAsync(vk));
+                        prunedRelease = _tracker.PruneStaleKeys(vk => Win32Native.IsKeyDownAsync(vk));
                     }
 
                     capturing = _captureCallback != null && Win32Native.GetForegroundWindow() == _captureWindow;
